@@ -1,0 +1,124 @@
+---
+title: "Introducción a Sensores Remotos y Procesamiento de Imágenes Satelitales con Google Earth Engine"
+authors: Santiago Rodriguez, Andrés Posada, Gabriela Caro, Valentina Ramírez 
+date: today
+format:
+  html:
+    toc: true
+    number-sections: true
+    theme: cosmo
+  pdf:
+    toc: true
+    toc-title: "Contenido"
+    number-sections: true
+    documentclass: scrreprt
+    geometry:
+      - top=25mm
+      - left=25mm
+      - right=25mm
+      - bottom=25mm
+---
+
+# Parte 1. Ficha técnica de insumos
+
+A continuación, se presenta la **ficha técnica de los insumos geoespaciales** utilizados en el análisis. Los datos provienen de distintos catálogos disponibles en Google Earth Engine (GEE) y corresponden a sensores satelitales, productos climáticos, modelos digitales de elevación y bases de datos geoespaciales derivadas.
+
+| Identificador (Asset ID) | Satélite / Sensor | Res. Espacial | Res. Temporal | Res. Radiométrica / Rango | Res. Espectral (Bandas principales) | Descripción del producto |
+|:---|:---|:---:|:---:|:---|:---|:---|
+| LANDSAT/LC09/C02/T1_TOA | Landsat 9 / OLI-2 | 30 m | 16 días | Reflectancia TOA (0.0–1.0) | B2, B3, B4 (Visible), B5 (NIR) | Mide la energía de la luz registrada por el sensor al momento de llegar al satélite, sin correcciones atmosféricas. |
+| COPERNICUS/S2_SR_HARMONIZED | Sentinel-2 / MSI | 10 m | ~5 días | Reflectancia de superficie (0–10000) | B2, B3, B4 (Visible), B8 (NIR) | Producto armonizado de reflectancia de superficie. Ideal para monitoreo agrícola y análisis de cobertura terrestre. Los valores están escalados por un factor de 10 000. |
+| COPERNICUS/S1_GRD | Sentinel-1 / SAR | 10 m | Variable | Coeficientes en dB | VV, VH | Sensor radar de apertura sintética que permite obtener observaciones independientemente de la nubosidad o iluminación solar. |
+| MODIS/061/MOD09A1 | Terra & Aqua / MODIS | 500 m | 8 días | Reflectancia (-100 a 3000) | sur_refl_b01 (R), b04 (G), b03 (B), b02 (NIR) | Producto de reflectancia de superficie compuesto cada 8 días, útil para análisis regionales y monitoreo ambiental de alta frecuencia temporal. |
+| USGS/SRTMGL1_003 | SRTM | 30 m | Estático | Elevación (m s.n.m.) | elevation | Modelo digital de elevación global generado por la misión Shuttle Radar Topography Mission mediante interferometría de radar. Representa elevación en metros sobre el nivel del mar. |
+| UCSB-CHG/CHIRPS/DAILY | CHIRPS | 5.5 km | Diaria | mm/día | precipitation | Dataset climático que combina imágenes satelitales infrarrojas con datos de estaciones meteorológicas para estimar precipitación diaria. |
+| WorldPop/GP/100m/pop | WorldPop | 100 m | Anual | Habitantes por píxel | population | Distribución espacial de población basada en datos censales y covariables geoespaciales para estimar densidad poblacional. |
+| GOOGLE/Research/open-buildings/v3/polygons | Open Buildings | Vector | — | Polígonos | footprint | Base de datos global generada mediante modelos de inteligencia artificial que detectan huellas de edificaciones a partir de imágenes satelitales de alta resolución. |
+| NOAA/VIIRS/DNB/MONTHLY_V1/VCMSLCFG | VIIRS / Black Marble | 500 m | Mensual | nW/cm²/sr | avg_rad | Producto de luces nocturnas que captura radiancia promedio de iluminación artificial, útil para analizar urbanización y actividad económica. |
+| OPERA/DSWX/L3_V1/S1 | DSWx Sentinel-1 | 30 m | Variable | Clasificación (0–4) | WTR_Water_classification | Producto de detección de agua superficial basado en radar Sentinel-1. Clasifica píxeles en categorías de agua, nieve/hielo y sombra. |
+
+: **Tabla 1.** Ficha técnica de los insumos geoespaciales utilizados en el análisis. {#tbl-insumos}
+
+# Parte 2: Diccionario de funciones GEE 
+
+A continuación, se establece un glosario de las funciones principales de la API de Earth Engine, en donde se establece por cada una su función.
+
+-**`ee.Geometry.Point()`** y **`ee.FeatureCollection()`**
+
+`ee.Geometry.Point([longitud, latitud])`: crea un punto geográfico en el sistema de coordenadas geográficas (longitud primero, latitud después).
+
+`ee.FeatureCollection()`: crea una agrupación de geometrías con una tabla de atributos asociada. 
+
+-**`ee.ImageCollection()`** y **`ee.Image()`**
+
+`ee.ImageCollection(“ID_de_la_colección”)`: carga una colección completa de imágenes satelitales. El ID de la colección, especifica de qué sensor se quiere tomar. Normalmente, en el catálogo de Google Earth Engine (GEE), aparece cada sensor con su ID correspondiente. 
+
+`ee.Image (“ID_especifico”)`: selecciona una imágen de esa colección que se especifica entre paréntesis. 
+
+-**Funciones de filtro**
+
+`.filterBounds (geoamtría)`: limita la colección de imágenes a solo las que intersectan o cubren una geometría o punto en específico. 
+
+`.filterDate(‘fecha_inicio’, ‘fecha_fin’)`:selecciona las imágenes tomadas dentro del rango de tiempo establecido. 
+
+`.filter(ee.Filter.lt('propiedad', valor))`: aplica filtros sobre cualquier propiedad de la imágen. Ejemplo: nubosidad menor al 20%, sería `ee.Filter.lt(‘CLOUDY_PIXEL_PERCENTAGE’, 20)`.
+
+-**Funciones de geoprocesos y matemáticas**
+
+`.clip(geometría)`: recorta la imágen a los límites de un polígono de entrada. 
+
+`.normalizedDifference(['banda1', 'banda2'])`: calcula índices de vegetación como el NDVI. Las bandas son ubicadas según la ecuación correspondiente a cada índice (ej. NDVI= (NIR - Rojo) / (NIR + Rojo)).
+
+-**Funciones de comunicación cliente-servidor**
+
+`.getInfo()`: utilizado para “traer” información o resultados procesados. Funciona como un puente entre la nube y el computador. 
+
+`.serialize()`: convierte las instrucciones (filtros, cálculos, recortes etc.) en un archivo de texto JSON, el cual puede ser guardado y utilizado en ArcGis sin tener que desarrollar un código allí. 
+
+-**Funciones estadísticas**
+
+`.reduceRegion(reducer, geometría, escala)`: determina estadísticas como promedio, mínimo, máximo etc., de los píxeles que representan una región en específico. 
+
+ `ee.Reducer.mean()`: calcula el valor promedio.
+
+`ee.Reducer.minMax()`: devuelve el valor mínimo y máximo de la imágen dentro de un área.
+
+# Parte 3: Evidencias de integración GIS
+
+A continuación, se presentan las capturas de pantalla correspondietes a los cinco datasets desarrollados en QGIS y ArcGIS Pro.
+
+![](GEE.pdf){width=100%}
+
+# Parte 4: Preguntas 
+
+## Sobre arquitectura cliente-servidor
+
+Explica con tus propias palabras el flujo de información cuando ejecutas un filtro en GEE. ¿Por qué tu computadora portátil no colapsa ni se queda sin memoria RAM al buscar, filtrar y calcular el NDVI de una colección de miles de imágenes Sentinel-2? Haz referencia al uso de la función `.serialize()`.
+
+**Respuesta:** En la medida en que los sistemas informáticos empezaron a tener mayor complejidad y mayores requerimientos en aspectos funcionales, de seguridad y hasta estéticos, se empezó a pensar en dividir las tareas de acuerdo a los requerimientos técnicos. Muchos de los servicios web dividieron su flujo operativo en dos partes: un *backend* y un *frontend*. Se dejaron atrás del usuario, en el servidor (*backend*), los archivos base del sistema, la lógica y algunos componentes de seguridad. Por otro lado, del lado del usuario, en el navegador (*frontend*), en el momento en que se ingresa se genera una petición al servidor, y este devuelve normalmente una serie de archivos HTML, CSS, entre otros, que le permiten ver el texto, las imágenes y demás contenido de una forma clara, limpia, agradable y funcional.
+En GEE ocurre algo similar. El computador del usuario actúa como *frontend* y solo envía al *backend* una serie de instrucciones precisas sobre las operaciones requeridas (filtros, cálculos matemáticos, etc.). En el caso de `.serialize()`, lo que se va a generar es una secuencia de órdenes lógicas en formato JSON que el servidor entiende. Es el servidor quien tiene la alta capacidad de procesamiento, así como los petabytes de imágenes; ejecuta los filtros y los cálculos, y devuelve al usuario el resultado final (una imagen, estadísticas o un mapa). Por eso, el equipo del usuario final no requiere una gran cantidad de memoria RAM ni de procesador.
+
+## Sobre sensores crudos vs. productos derivados
+
+Contrasta la naturaleza de la colección `COPERNICUS/S2_SR_HARMONIZED` frente a la colección `WorldPop/GP/100m/pop`. ¿Qué diferencia fundamental existe entre lo que capta el lente de un satélite y cómo se obtiene un mapa de habitantes por píxel?
+
+**Respuesta:** La diferencia principal entre ambas colecciones radica en su naturaleza: la primera es una observación física directa, mientras que la segunda es resultado de un modelo estadístico.
+Los datos de Sentinel-2 (COPERNICUS) provienen de sensores ópticos que registran la energía electromagnética reflejada por la Tierra en diferentes longitudes de onda. Es decir, el satélite capta características físicas reales de la superficie, como la vegetación o el agua. Estas imágenes se someten a correcciones atmosféricas y radiométricas para entregarnos valores precisos de reflectancia. Se trata de una fotografía  de lo que hay en la superficie  en un momento determinado.
+En contraste, la colección WorldPop no es algo que un satélite "vea" de forma directa, ya que ningún sensor puede contar personas desde el espacio. Este mapa es una estimación de población por píxel. Para construirlo, se requiere de un análisis espacial donde se cruzan bases de datos demográficas (como censos y registros de vivienda) con imágenes satelitales y datos de infraestructura. Utilizando métodos de interpolación, el modelo estadístico distribuye a la población sobre el territorio en cuadrículas de 100 metros.
+En resumen, mientras que Sentinel-2 mide fenómenos biofísicos reales y tangibles, WorldPop interpreta y cruza múltiples variables para calcular un fenómeno social: estimar cuántas personas habitan en un área determinada.
+
+## Sobre álgebra de mapas
+
+Explica físicamente por qué la fórmula del NDVI (*NIR*-*Red*/ *NIR*+*Red*) arroja valores cercanos a `0.8` en el Parque El Salitre, pero arroja valores negativos o cercanos a cero sobre áreas completamente urbanas.
+
+**Respuesta:** El NDVI (Índice de Vegetación de Diferencia Normalizada) es básicamente una fórmula que se utiliza con imágenes multiespectrales de satélites o drones para evaluar qué tan abundante y sana está la vegetación en un área de estudio. El cálculo es sencillo pero funcional:
+NDVI = (NIR - Rojo) / (NIR + Rojo).
+En esta ecuación, el NIR es la luz infrarroja cercana y el Rojo es la luz roja visible. Al hacer la operación, siempre nos va a dar un número entre -1 y 1.
+¿Por qué funciona esto físicamente? Todo tiene que ver con cómo rebotan los rayos del sol. En diferentes bandas o longitudes de onda Si analizamos un área verde como el Parque El Salitre en Bogotá, las plantas ahí están llenas de clorofila. Esta clorofila absorbe casi toda la luz roja para hacer fotosíntesis, pero la estructura de las hojas hace que reboten muchísima luz infrarroja (NIR). Entonces, al operar esos datos en la fórmula, tenemos un NIR altísimo y un Rojo muy bajo. Esto nos da un resultado positivo muy cerca a 1, lo que evidencia que hay vegetación vigorosa.
+Pasa todo lo opuesto en las zonas de puro cemento y asfalto de la ciudad. Como los edificios y las calles no tienen clorofila, reflejan la luz roja y la infrarroja casi en la misma proporción. Al hacer la resta inicial de la fórmula (NIR - Rojo), esos valores se anulan entre sí y el resultado da cero o incluso negativo.
+Esa diferencia tan marcada es la que hace que el NDVI sea tan útil. Con un cálculo matemático simple sobre las bandas de luz, podemos separar fácilmente los espacios verdes vivos del entorno gris y construido de la ciudad.
+
+
+
+
+
+
